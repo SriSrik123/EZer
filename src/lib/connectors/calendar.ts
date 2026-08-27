@@ -1,5 +1,7 @@
 import type { Connector } from './types'
 import { simulateLatency } from './types'
+import { getValidGoogleAccessToken } from '../googleAuth'
+import { fetchRealCalendar } from './calendarReal'
 
 function hoursFromNow(h: number): string {
   return new Date(Date.now() + 1000 * 60 * 60 * h).toISOString()
@@ -40,8 +42,8 @@ const DEMO_EVENTS = [
   },
 ]
 
-/** Demo-mode connector standing in for a real Google Calendar (OAuth) connector in Phase 2. */
-export const calendarConnector: Connector = async (filterCriteria) => {
+/** Falls back to sample events when the user hasn't connected their Google account in Settings. */
+async function demoCalendar(filterCriteria?: Record<string, unknown>): Promise<unknown> {
   await simulateLatency()
 
   const windowHours = (filterCriteria?.windowHours as number | undefined) ?? 16
@@ -49,4 +51,11 @@ export const calendarConnector: Connector = async (filterCriteria) => {
   const events = DEMO_EVENTS.filter((e) => new Date(e.start).getTime() <= cutoff)
 
   return { source: 'calendar', demoMode: true, windowHours, events }
+}
+
+export const calendarConnector: Connector = async (filterCriteria) => {
+  if (getValidGoogleAccessToken()) {
+    return fetchRealCalendar(filterCriteria)
+  }
+  return demoCalendar(filterCriteria)
 }

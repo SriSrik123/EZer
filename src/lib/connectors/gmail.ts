@@ -1,5 +1,7 @@
 import type { Connector } from './types'
 import { simulateLatency } from './types'
+import { getValidGoogleAccessToken } from '../googleAuth'
+import { fetchRealGmail } from './gmailReal'
 
 interface DemoEmail {
   id: string
@@ -53,12 +55,11 @@ const DEMO_INBOX: DemoEmail[] = [
 ]
 
 /**
- * Demo-mode connector. Returns realistic sample inbox data so the pipeline
- * and LLM synthesis steps can be exercised end-to-end without a Google OAuth
- * backend. Swap for a real Gmail API connector implementing the same
- * Connector signature once OAuth (Phase 2) lands.
+ * Falls back to realistic sample inbox data when the user hasn't connected
+ * their Google account in Settings, so the pipeline and LLM synthesis steps
+ * can still be exercised end-to-end without any setup.
  */
-export const gmailConnector: Connector = async (filterCriteria) => {
+async function demoGmail(filterCriteria?: Record<string, unknown>): Promise<unknown> {
   await simulateLatency()
 
   let results = DEMO_INBOX
@@ -83,4 +84,11 @@ export const gmailConnector: Connector = async (filterCriteria) => {
   if (onlyUnread) results = results.filter((e) => e.isUnread)
 
   return { source: 'gmail', demoMode: true, emails: results }
+}
+
+export const gmailConnector: Connector = async (filterCriteria) => {
+  if (getValidGoogleAccessToken()) {
+    return fetchRealGmail(filterCriteria)
+  }
+  return demoGmail(filterCriteria)
 }
