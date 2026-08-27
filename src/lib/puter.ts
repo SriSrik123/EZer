@@ -1,9 +1,15 @@
 import type { ChatMessage } from '../types/skill'
 
+const PUTER_SCRIPT_URL = 'https://js.puter.com/v2/'
+
 /**
  * Minimal shape of the `window.puter` global injected by https://js.puter.com/v2/.
- * Puter.js is loaded as a plain script tag (see index.html) rather than an npm
- * package, since it brokers auth + inference directly from the browser.
+ * Puter.js is loaded from this script on first use rather than eagerly from
+ * index.html — a static <script> tag there stalls the app's initial paint
+ * whenever js.puter.com is slow or unreachable, since the browser can hold
+ * off rendering until it settles even when marked async/defer. Deferring
+ * the fetch until an AI action actually happens keeps the UI responsive
+ * regardless of that domain's reachability.
  */
 interface PuterChatOptions {
   model?: string
@@ -40,9 +46,23 @@ export class PuterUnavailableError extends Error {
 
 const PUTER_LOAD_TIMEOUT_MS = 8000
 
-/** Waits for the async-loaded js.puter.com script to attach window.puter. */
+let scriptInjected = false
+
+/** Injects the Puter.js script tag on first use, rather than eagerly on page load. */
+function injectPuterScript(): void {
+  if (scriptInjected || document.querySelector(`script[src="${PUTER_SCRIPT_URL}"]`)) return
+  scriptInjected = true
+  const script = document.createElement('script')
+  script.src = PUTER_SCRIPT_URL
+  script.async = true
+  document.head.appendChild(script)
+}
+
+/** Waits for the on-demand-loaded js.puter.com script to attach window.puter. */
 function waitForPuter(): Promise<PuterGlobal> {
   if (window.puter) return Promise.resolve(window.puter)
+
+  injectPuterScript()
 
   return new Promise((resolve, reject) => {
     const start = Date.now()
